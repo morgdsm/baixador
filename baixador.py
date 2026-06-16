@@ -5,6 +5,9 @@ from tkinter import ttk, messagebox, filedialog
 import threading
 import os
 import shutil
+from urllib.parse import urlparse
+
+DOMINIOS_SUPORTADOS = ("youtube.com", "youtu.be", "instagram.com")
 
 
 def ffmpeg_disponivel():
@@ -16,6 +19,11 @@ def runtime_js_disponivel():
         if shutil.which(nome):
             return nome
     return None
+
+
+def eh_link_suportado(url):
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == d or host.endswith("." + d) for d in DOMINIOS_SUPORTADOS)
 
 
 class App:
@@ -79,7 +87,11 @@ class App:
                                       bg="#d9534f", fg="white", activebackground="#c9302c",
                                       activeforeground="white", relief="flat", cursor="hand2",
                                       state="disabled", command=self._cancelar)
-        self.btn_cancelar.pack(side="left", ipadx=12, ipady=6)
+        self.btn_cancelar.pack(side="left", ipadx=12, ipady=6, padx=(0, 8))
+
+        self.btn_limpar = tk.Button(frame_acoes, text="Limpar", font=("Segoe UI", 11),
+                                    relief="flat", cursor="hand2", command=self._limpar)
+        self.btn_limpar.pack(side="left", ipadx=12, ipady=6)
 
         self.status = tk.StringVar(value="Aguardando links...")
         tk.Label(self.root, textvariable=self.status,
@@ -109,6 +121,10 @@ class App:
         self.cancelar_evento.set()
         self.status.set("Cancelando...")
         self.btn_cancelar.config(state="disabled")
+
+    def _limpar(self):
+        self.txt.delete("1.0", "end")
+        self.status.set("Aguardando links...")
 
     def _formatar_velocidade(self, bytes_por_segundo):
         if not bytes_por_segundo:
@@ -174,6 +190,9 @@ class App:
             if self.cancelar_evento.is_set():
                 cancelado = True
                 break
+            if not eh_link_suportado(url):
+                erros.append(f"{url}\n  → Link não suportado (use YouTube ou Instagram)")
+                continue
             self.root.after(0, self._atualizar_progresso, 0, f"Baixando {i}/{len(links)}...")
             opcoes_url = {**opcoes, 'progress_hooks': [
                 lambda d, i=i: self._progress_hook(d, i, len(links))
@@ -204,6 +223,7 @@ class App:
             self.status.set(f"✅ {len(links)} arquivo(s) {tipo} salvos em: {self.pasta}")
             messagebox.showinfo("Pronto!", f"{len(links)} arquivo(s) baixado(s) com sucesso!\n\nSalvos em:\n{self.pasta}")
 
-root = tk.Tk()
-App(root)
-root.mainloop()
+if __name__ == "__main__":
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
