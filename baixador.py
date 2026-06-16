@@ -109,13 +109,16 @@ class App:
             }
 
         for i, url in enumerate(links, 1):
-            self.status.set(f"Baixando {i}/{len(links)}...")
+            self.root.after(0, self.status.set, f"Baixando {i}/{len(links)}...")
             try:
                 with yt_dlp.YoutubeDL(opcoes) as ydl:
                     ydl.download([url])
             except Exception as e:
                 erros.append(f"{url}\n  → {e}")
 
+        self.root.after(0, self._finalizar, links, erros, fmt)
+
+    def _finalizar(self, links, erros, fmt):
         self.barra.stop()
         self.btn.config(state="normal")
 
