@@ -10,6 +10,13 @@ def ffmpeg_disponivel():
     return shutil.which("ffmpeg") is not None
 
 
+def runtime_js_disponivel():
+    for nome in ("deno", "node", "quickjs", "bun"):
+        if shutil.which(nome):
+            return nome
+    return None
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -137,6 +144,10 @@ class App:
                 'merge_output_format': 'mp4',
                 'quiet': True,
             }
+
+        runtime_js = runtime_js_disponivel()
+        if runtime_js:
+            opcoes['js_runtimes'] = {runtime_js: {'path': None}}
 
         for i, url in enumerate(links, 1):
             self.root.after(0, self._atualizar_progresso, 0, f"Baixando {i}/{len(links)}...")
