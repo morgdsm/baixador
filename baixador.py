@@ -1,4 +1,5 @@
 import yt_dlp
+from yt_dlp.utils import DownloadCancelled
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import threading
@@ -25,6 +26,7 @@ class App:
         self.root.resizable(False, False)
         self.pasta = os.path.join(os.path.expanduser("~"), "Downloads")
         self.formato = tk.StringVar(value="mp4")
+        self.cancelar_evento = threading.Event()
         self._build()
 
     def _build(self):
@@ -64,11 +66,20 @@ class App:
         tk.Button(frame_pasta, text="Escolher pasta", font=("Segoe UI", 9),
                   command=self._escolher_pasta).pack(side="right")
 
-        self.btn = tk.Button(self.root, text="⬇  Baixar", font=("Segoe UI", 11, "bold"),
+        frame_acoes = tk.Frame(self.root)
+        frame_acoes.pack(pady=8)
+
+        self.btn = tk.Button(frame_acoes, text="⬇  Baixar", font=("Segoe UI", 11, "bold"),
                              bg="#1DB954", fg="white", activebackground="#17a349",
                              activeforeground="white", relief="flat", cursor="hand2",
                              command=self._iniciar)
-        self.btn.pack(pady=8, ipadx=24, ipady=6)
+        self.btn.pack(side="left", ipadx=24, ipady=6, padx=(0, 8))
+
+        self.btn_cancelar = tk.Button(frame_acoes, text="Cancelar", font=("Segoe UI", 11),
+                                      bg="#d9534f", fg="white", activebackground="#c9302c",
+                                      activeforeground="white", relief="flat", cursor="hand2",
+                                      state="disabled", command=self._cancelar)
+        self.btn_cancelar.pack(side="left", ipadx=12, ipady=6)
 
         self.status = tk.StringVar(value="Aguardando links...")
         tk.Label(self.root, textvariable=self.status,
@@ -88,9 +99,16 @@ class App:
         if not links:
             messagebox.showwarning("Aviso", "Cole pelo menos um link.")
             return
+        self.cancelar_evento.clear()
         self.btn.config(state="disabled")
+        self.btn_cancelar.config(state="normal")
         self.barra['value'] = 0
         threading.Thread(target=self._baixar, args=(links,), daemon=True).start()
+
+    def _cancelar(self):
+        self.cancelar_evento.set()
+        self.status.set("Cancelando...")
+        self.btn_cancelar.config(state="disabled")
 
     def _formatar_velocidade(self, bytes_por_segundo):
         if not bytes_por_segundo:
@@ -107,6 +125,8 @@ class App:
         return f"{m:02d}:{s:02d}"
 
     def _progress_hook(self, d, idx, total):
+        if self.cancelar_evento.is_set():
+            raise DownloadCancelled("Cancelado pelo usuário")
         if d['status'] == 'downloading':
             total_bytes = d.get('total_bytes') or d.get('total_bytes_estimate')
             baixado = d.get('downloaded_bytes', 0)
@@ -149,7 +169,11 @@ class App:
         if runtime_js:
             opcoes['js_runtimes'] = {runtime_js: {'path': None}}
 
+        cancelado = False
         for i, url in enumerate(links, 1):
+            if self.cancelar_evento.is_set():
+                cancelado = True
+                break
             self.root.after(0, self._atualizar_progresso, 0, f"Baixando {i}/{len(links)}...")
             opcoes_url = {**opcoes, 'progress_hooks': [
                 lambda d, i=i: self._progress_hook(d, i, len(links))
@@ -157,16 +181,22 @@ class App:
             try:
                 with yt_dlp.YoutubeDL(opcoes_url) as ydl:
                     ydl.download([url])
+            except DownloadCancelled:
+                cancelado = True
+                break
             except Exception as e:
                 erros.append(f"{url}\n  → {e}")
 
-        self.root.after(0, self._finalizar, links, erros, fmt)
+        self.root.after(0, self._finalizar, links, erros, fmt, cancelado)
 
-    def _finalizar(self, links, erros, fmt):
+    def _finalizar(self, links, erros, fmt, cancelado=False):
         self.barra['value'] = 0
         self.btn.config(state="normal")
+        self.btn_cancelar.config(state="disabled")
 
-        if erros:
+        if cancelado:
+            self.status.set("Download cancelado.")
+        elif erros:
             self.status.set("Concluído com erros.")
             messagebox.showerror("Erros", "Não foi possível baixar:\n\n" + "\n\n".join(erros))
         else:
