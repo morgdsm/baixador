@@ -67,7 +67,7 @@ class App:
         tk.Label(self.root, textvariable=self.status,
                  font=("Segoe UI", 9), fg="gray").pack()
 
-        self.barra = ttk.Progressbar(self.root, mode="indeterminate", length=540)
+        self.barra = ttk.Progressbar(self.root, mode="determinate", maximum=100, length=540)
         self.barra.pack(pady=(4, 16))
 
     def _escolher_pasta(self):
@@ -82,8 +82,38 @@ class App:
             messagebox.showwarning("Aviso", "Cole pelo menos um link.")
             return
         self.btn.config(state="disabled")
-        self.barra.start(10)
+        self.barra['value'] = 0
         threading.Thread(target=self._baixar, args=(links,), daemon=True).start()
+
+    def _formatar_velocidade(self, bytes_por_segundo):
+        if not bytes_por_segundo:
+            return "--"
+        mb = bytes_por_segundo / 1024 / 1024
+        if mb >= 1:
+            return f"{mb:.1f} MB/s"
+        return f"{bytes_por_segundo / 1024:.0f} KB/s"
+
+    def _formatar_eta(self, segundos):
+        if not segundos:
+            return "--"
+        m, s = divmod(int(segundos), 60)
+        return f"{m:02d}:{s:02d}"
+
+    def _progress_hook(self, d, idx, total):
+        if d['status'] == 'downloading':
+            total_bytes = d.get('total_bytes') or d.get('total_bytes_estimate')
+            baixado = d.get('downloaded_bytes', 0)
+            percent = (baixado / total_bytes * 100) if total_bytes else 0
+            velocidade = self._formatar_velocidade(d.get('speed'))
+            eta = self._formatar_eta(d.get('eta'))
+            texto = f"Baixando {idx}/{total}: {percent:.0f}% • {velocidade} • ETA {eta}"
+            self.root.after(0, self._atualizar_progresso, percent, texto)
+        elif d['status'] == 'finished':
+            self.root.after(0, self._atualizar_progresso, 100, f"Processando {idx}/{total}...")
+
+    def _atualizar_progresso(self, percent, texto):
+        self.barra['value'] = percent
+        self.status.set(texto)
 
     def _baixar(self, links):
         erros = []
@@ -109,9 +139,12 @@ class App:
             }
 
         for i, url in enumerate(links, 1):
-            self.root.after(0, self.status.set, f"Baixando {i}/{len(links)}...")
+            self.root.after(0, self._atualizar_progresso, 0, f"Baixando {i}/{len(links)}...")
+            opcoes_url = {**opcoes, 'progress_hooks': [
+                lambda d, i=i: self._progress_hook(d, i, len(links))
+            ]}
             try:
-                with yt_dlp.YoutubeDL(opcoes) as ydl:
+                with yt_dlp.YoutubeDL(opcoes_url) as ydl:
                     ydl.download([url])
             except Exception as e:
                 erros.append(f"{url}\n  → {e}")
@@ -119,7 +152,7 @@ class App:
         self.root.after(0, self._finalizar, links, erros, fmt)
 
     def _finalizar(self, links, erros, fmt):
-        self.barra.stop()
+        self.barra['value'] = 0
         self.btn.config(state="normal")
 
         if erros:
