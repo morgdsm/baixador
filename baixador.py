@@ -3,6 +3,12 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import threading
 import os
+import shutil
+
+
+def ffmpeg_disponivel():
+    return shutil.which("ffmpeg") is not None
+
 
 class App:
     def __init__(self, root):
@@ -19,6 +25,11 @@ class App:
                  font=("Segoe UI", 15, "bold")).pack(pady=(20, 2))
         tk.Label(self.root, text="YouTube e Instagram • Cole os links abaixo (um por linha)",
                  font=("Segoe UI", 9), fg="gray").pack()
+
+        if not ffmpeg_disponivel():
+            tk.Label(self.root,
+                     text="⚠ ffmpeg não encontrado: downloads em MP3 e alguns em MP4 podem falhar.",
+                     font=("Segoe UI", 9, "bold"), fg="#a15c00").pack(pady=(6, 0))
 
         frame_fmt = tk.Frame(self.root)
         frame_fmt.pack(pady=10)
